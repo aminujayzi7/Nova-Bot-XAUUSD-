@@ -1,35 +1,47 @@
-# app/webhook.py
 from fastapi import FastAPI, Request, HTTPException
 import uvicorn
 import os
+import requests
 import logging
 from app.broker import broker
 
 app = FastAPI()
 logger = logging.getLogger("uvicorn")
 
+def send_telegram(msg):
+    token = os.getenv("TELEGRAM_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    if token and chat_id:
+        requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json={"chat_id": chat_id, "text": msg})
+
 @app.post("/webhook")
 async def receive_webhook(request: Request):
     try:
         data = await request.json()
-        logger.info(f"Received APEX signal: {data}")
+        logger.info(f"Received signal: {data}")
 
-        side = data.get("action")      # "BUY" or "SELL"
-        symbol = data.get("symbol")    # "XAUUSD"
+        side = data.get("action")
+        symbol = data.get("symbol")
         entry = float(data.get("entry"))
         sl = float(data.get("sl"))
         tp = float(data.get("tp"))
+        is_demo = os.getenv("IS_DEMO", "true").lower() == "true"
 
-        # Calculate lot size (risk 0.5% of $10,000)
+        mode = "DEMO 🧪" if is_demo else "REAL 🔥"
+        msg = f"⚡ APEX {mode}\n{side} {symbol}\nEntry: {entry}\nSL: {sl}\nTP: {tp}"
+        send_telegram(msg)
+
+        # Calculate lot size (0.5% risk of $10,000)
         lot_size = broker.calc_lot_size(10000, 0.5, entry, sl, symbol)
         
-        # Execute Trade
         result = broker.place_order(symbol, side, lot_size, sl, tp)
         
         if result:
-            return {"status": "success", "message": f"Executed {side} at {entry}"}
+            send_telegram(f"✅ {mode} Trade Executed: {side} {symbol} | Lots: {lot_size}")
+            return {"status": "success"}
         else:
-            return {"status": "error", "message": "MT5 execution failed"}
+            send_telegram(f"❌ {mode} Trade Failed. Check MT5 connection.")
+            return {"status": "error"}
 
     except Exception as e:
         logger.error(f"Webhook Error: {e}")
@@ -37,4 +49,4 @@ async def receive_webhook(request: Request):
 
 @app.get("/")
 def health_check():
-    return {"status": "ok", "bot": "APEX ASSIS XAUUSD"}
+    return {"status": "ok", "bot": "APEX XAUUSD"}
