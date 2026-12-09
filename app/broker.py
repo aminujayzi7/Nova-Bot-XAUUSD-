@@ -1,4 +1,3 @@
-# app/broker.py
 import MetaTrader5 as mt5
 import os
 import logging
@@ -27,10 +26,9 @@ class MT5Broker:
         sl_distance = abs(entry - sl)
         if sl_distance == 0:
             return 0.01
-        # XAUUSD Calculation (1 lot = 100 oz)
+        # XAUUSD: 1 lot = 100 oz. 
         lot = risk_amount / (sl_distance * 100)
-        lot = round(lot, 2)
-        return max(0.01, min(lot, 10.0))
+        return max(0.01, min(round(lot, 2), 50.0))
 
     def place_order(self, symbol, side, volume, sl, tp):
         if not self.connected:
@@ -46,11 +44,11 @@ class MT5Broker:
             "volume": volume,
             "type": order_type,
             "price": price,
-            "sl": sl,
-            "tp": tp,
+            "sl": float(sl),
+            "tp": float(tp),
             "deviation": 20,
             "magic": 123456,
-            "comment": "APEX Bot",
+            "comment": "APEX",
             "type_time": mt5.ORDER_TIME_GTC,
             "type_filling": mt5.ORDER_FILLING_IOC,
         }
