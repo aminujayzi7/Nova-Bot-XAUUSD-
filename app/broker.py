@@ -10,15 +10,12 @@ class MT5Broker:
         self.connect()
 
     def connect(self):
-        login = int(os.getenv("MT5_LOGIN", 0))
-        password = os.getenv("MT5_PASSWORD", "")
-        server = os.getenv("MT5_SERVER", "")
-
-        if not mt5.initialize(login=login, password=password, server=server):
-            logger.error(f"MT5 initialization failed: {mt5.last_error()}")
+        # Connect to the mt5linux bridge server running locally
+        if not mt5.initialize(host="localhost", port=18812):
+            logger.error(f"MT5 bridge connection failed: {mt5.last_error()}")
             self.connected = False
         else:
-            logger.info("MT5 connected successfully")
+            logger.info("MT5 bridge connected successfully")
             self.connected = True
 
     def calc_lot_size(self, balance, risk_pct, entry, sl, symbol):
@@ -26,15 +23,16 @@ class MT5Broker:
         sl_distance = abs(entry - sl)
         if sl_distance == 0:
             return 0.01
-        # XAUUSD: 1 lot = 100 oz. 
+        # XAUUSD: 1 lot = 100 oz.
         lot = risk_amount / (sl_distance * 100)
         return max(0.01, min(round(lot, 2), 50.0))
 
     def place_order(self, symbol, side, volume, sl, tp):
         if not self.connected:
             self.connect()
-            if not self.connected: return False
-            
+            if not self.connected:
+                return False
+
         order_type = mt5.ORDER_TYPE_BUY if side.upper() == "BUY" else mt5.ORDER_TYPE_SELL
         price = mt5.symbol_info_tick(symbol).ask if side.upper() == "BUY" else mt5.symbol_info_tick(symbol).bid
 
