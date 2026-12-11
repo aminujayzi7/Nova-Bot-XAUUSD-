@@ -4,6 +4,7 @@ import os
 import requests
 import logging
 from app.broker import broker
+from app.apex_checker import verify_trade_signal  # <-- Import the Gatekeeper
 
 app = FastAPI()
 logger = logging.getLogger("uvicorn")
@@ -28,12 +29,24 @@ async def receive_webhook(request: Request):
         is_demo = os.getenv("IS_DEMO", "true").lower() == "true"
 
         mode = "DEMO 🧪" if is_demo else "REAL 🔥"
-        msg = f"⚡ APEX {mode}\n{side} {symbol}\nEntry: {entry}\nSL: {sl}\nTP: {tp}"
-        send_telegram(msg)
 
-        # Calculate lot size (0.5% risk of $10,000)
-        lot_size = broker.calc_lot_size(10000, 0.5, entry, sl, symbol)
+        # ══════════════════════════════════════════════════════════
+        # RUN THE GATEKEEPER (Sanity Check)
+        # ══════════════════════════════════════════════════════════
+        is_safe, reason = verify_trade_signal(symbol, side, entry, sl, tp)
         
+        if not is_safe:
+            msg = f"🚫 {mode} TRADE BLOCKED\n{side} {symbol}\nReason: {reason}"
+            send_telegram(msg)
+            logger.warning(msg)
+            return {"status": "blocked", "message": reason}
+
+        # ══════════════════════════════════════════════════════════
+        # IF SAFE, EXECUTE
+        # ══════════════════════════════════════════════════════════
+        send_telegram(f"⚡ {mode} Signal VERIFIED\n{side} {symbol}\nEntry: {entry}\nSL: {sl}\nTP: {tp}")
+
+        lot_size = broker.calc_lot_size(10000, 0.5, entry, sl, symbol)
         result = broker.place_order(symbol, side, lot_size, sl, tp)
         
         if result:
